@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ObjectLens — Детекція об'єктів</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="topline">СИСТЕМА КОМП'ЮТЕРНОГО ЗОРУ • ШТУЧНИЙ ІНТЕЛЕКТ</div>
+    <div class="header-main">
+      <div>
+        <h1>Object<span>Lens</span></h1>
+        <p>Детекція об'єктів на зображеннях • COCO-SSD + TensorFlow.js</p>
+      </div>
+      <nav>
+        <button class="tab active" data-page="detect">Детекція</button>
+        <button class="tab" data-page="analysis">Аналіз результатів</button>
+        <button class="tab" data-page="docs">Документація</button>
+      </nav>
+    </div>
+  </header>
+
+  <div id="status" class="status warning">● Завантаження моделі COCO-SSD...</div>
+
+  <main>
+    <section id="detect" class="page active-page">
+      <section class="workspace">
+        <div class="left-panel">
+          <div class="section-label">// Вхідне зображення</div>
+          <label class="upload-zone" id="dropZone">
+            <input type="file" id="imageInput" accept="image/*" />
+            <div class="upload-content">
+              <div class="camera">▣</div>
+              <strong>Перетягніть</strong> зображення або натисніть
+              <small>PNG, JPG, WEBP • до 10 МБ • оберіть фото для аналізу</small>
+            </div>
+          </label>
+          <div class="canvas-wrap hidden" id="canvasWrap">
+            <canvas id="canvas"></canvas>
+            <div id="imageMeta" class="meta"></div>
+          </div>
+          <div class="controls-row">
+            <button id="analyzeBtn" class="primary" disabled>▶ Аналізувати</button>
+            <button id="clearBtn">× Очистити</button>
+            <button id="savePngBtn" disabled>↓ PNG</button>
+            <button id="csvBtn" disabled>↓ CSV</button>
+            <button id="jsonBtn" disabled>↓ JSON</button>
+          </div>
+        </div>
+
+        <aside class="right-panel">
+          <h2>Параметри</h2>
+          <label>Поріг впевненості <span id="confValue">0.40</span></label>
+          <input id="confRange" type="range" min="0.05" max="0.95" step="0.05" value="0.40" />
+
+          <label>Макс. кількість об'єктів <span id="maxValue">20</span></label>
+          <input id="maxRange" type="range" min="1" max="50" step="1" value="20" />
+
+          <label>Модель</label>
+          <select id="modelSelect">
+            <option value="lite_mobilenet_v2">MobileNetV2 (рекомендована)</option>
+            <option value="lite_mobilenet_v1">Lite MobileNetV1</option>
+          </select>
+
+          <div class="checks">
+            <label><input type="checkbox" id="showLabels" checked /> Підписи класів</label>
+            <label><input type="checkbox" id="showScores" checked /> Відсоток впевненості</label>
+          </div>
+
+          <h2>Фільтр</h2>
+          <div class="filter-line">
+            <input id="classFilter" placeholder="Назва класу (наприклад: person)" />
+            <button id="clearFilter">×</button>
+          </div>
+          <small>Фільтрує рамки та список за назвою класу.</small>
+
+          <h2>Результат</h2>
+          <div class="stats-mini">
+            <div><b id="countObj">0</b><span>об'єктів</span></div>
+            <div><b id="countClass">0</b><span>класів</span></div>
+            <div><b id="avgConf">0%</b><span>сер. conf</span></div>
+          </div>
+          <div id="foundList" class="found-list"></div>
+
+          <h2>Швидкі клавіші</h2>
+          <p class="keys"><kbd>Space</kbd> Аналізувати<br><kbd>Esc</kbd> Очистити<br><kbd>S</kbd> Зберегти PNG</p>
+        </aside>
+      </section>
+    </section>
+
+    <section id="analysis" class="page">
+      <h2 class="big-title">Аналіз результатів</h2>
+      <p>Цей розділ оновлюється після виконання детекції. Тут відображається статистика, частота класів та таблиця результатів.</p>
+      <div class="analysis-cards">
+        <div><b id="aTotal">0</b><span>Знайдено об'єктів</span></div>
+        <div><b id="aClasses">0</b><span>Унікальних класів</span></div>
+        <div><b id="aAverage">0%</b><span>Середня впевненість</span></div>
+        <div><b id="aTop">—</b><span>Найвпевненіший клас</span></div>
+      </div>
+      <h3>Розподіл впевненості</h3>
+      <div id="confidenceBars" class="bars"></div>
+      <div class="legend"><span class="high"></span> Висока ≥75% <span class="mid"></span> Середня 50–74% <span class="low"></span> Низька &lt;50%</div>
+      <h3>Частота знайдених класів</h3>
+      <div id="classFreq"></div>
+      <h3>Таблиця результатів</h3>
+      <table>
+        <thead><tr><th>#</th><th>Клас</th><th>Confidence</th><th>X</th><th>Y</th><th>W</th><th>H</th></tr></thead>
+        <tbody id="resultTable"><tr><td colspan="7">Результатів ще немає</td></tr></tbody>
+      </table>
+      <h3>Інтерпретація результатів</h3>
+      <p id="interpretation">Після аналізу тут буде автоматично сформовано короткий висновок щодо якості детекції.</p>
+    </section>
+
+    <section id="docs" class="page docs-page">
+      <h2 class="big-title">Документація</h2>
+      <p><b>Автор:</b> Leshchenko Vladyslav.</p>
+      <p>ObjectLens — браузерна система детекції об'єктів на базі нейромережі COCO-SSD. Розпізнає 80 класів стандарту MS COCO.</p>
+      <h3>Призначення системи</h3>
+      <p>Система автоматично знаходить і локалізує об'єкти на зображенні, повертаючи bounding box, назву класу та рівень впевненості.</p>
+      <h3>Параметри системи</h3>
+      <ul>
+        <li><b>Поріг впевненості</b> — мінімальна ймовірність для відображення об'єкта.</li>
+        <li><b>Макс. кількість об'єктів</b> — обмеження кількості результатів.</li>
+        <li><b>Модель</b> — вибір варіанта COCO-SSD.</li>
+        <li><b>Фільтр класу</b> — показує лише об'єкти вибраного класу.</li>
+      </ul>
+      <h3>Як користуватися</h3>
+      <ol>
+        <li>Дочекатися повідомлення «Модель готова».</li>
+        <li>Завантажити або перетягнути зображення.</li>
+        <li>Налаштувати параметри детекції.</li>
+        <li>Натиснути «Аналізувати» або клавішу Space.</li>
+        <li>Переглянути рамки, статистику та таблицю результатів.</li>
+        <li>За потреби експортувати результат у PNG, CSV або JSON.</li>
+      </ol>
+    </section>
+  </main>
+
+  <footer>© Leshchenko Vladyslav, 2026 • ObjectLens • Штучний інтелект</footer>
+  <script src="js/app.js"></script>
+</body>
+</html>
